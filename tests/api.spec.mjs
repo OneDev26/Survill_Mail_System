@@ -31,6 +31,20 @@ const companyRecords = {
     requests: 0,
     access: "Open",
     note: "Delivery update requested",
+    canReply: true,
+    messages: [
+      {
+        id: "shared-message-1",
+        subject: "Delivery update requested",
+        bodyText: "Can you confirm the delivery date?",
+        snippet: "Can you confirm the delivery date?",
+        from: {
+          email: "sales@example.com",
+          displayName: "Sales Contact",
+        },
+        receivedAt: "2026-11-04T10:15:00.000Z",
+      },
+    ],
   },
   scheduled: {
     id: "sched-1",
@@ -694,7 +708,7 @@ async function login(page) {
   ).toBeVisible();
 }
 
-test("shared inbox separates reply drafts scopes search and supports mobile navigation without simulated sending", async ({
+test("shared inbox shows real history, sends replies, scopes search and supports mobile navigation", async ({
   page,
 }) => {
   const { calls } = await mockApi(page);
@@ -712,6 +726,8 @@ test("shared inbox separates reply drafts scopes search and supports mobile navi
             requests: 2,
             access: "Restricted",
             note: "Interview availability",
+            canReply: true,
+            messages: [],
           },
         ],
         total: 2,
@@ -732,9 +748,9 @@ test("shared inbox separates reply drafts scopes search and supports mobile navi
   await expect(draft).toHaveValue("Reply for sales");
   await expect(
     page.getByRole("button", { name: "Send reply", exact: true }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   await expect(
-    page.getByText("This is a record note, not an email message."),
+    page.getByText("Can you confirm the delivery date?"),
   ).toBeVisible();
   await page.getByLabel("Search mail", { exact: true }).fill("Interview");
   await expect(page).toHaveURL(/\/shared-mailboxes\?q=Interview$/);
@@ -767,9 +783,19 @@ test("shared inbox separates reply drafts scopes search and supports mobile navi
     .getByRole("button", { name: "Discard draft", exact: true })
     .click();
   await expect(draft).toHaveValue("");
-  expect(calls.some((call) => /\/send$|\/replies$/.test(call.path))).toBe(
-    false,
-  );
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByLabel("Choose mailbox").selectOption("support@example.com");
+  await list.getByRole("button", { name: /sales@example.com/ }).click();
+  await page.getByRole("button", { name: "Send reply", exact: true }).click();
+  await expect(draft).toHaveValue("");
+  expect(
+    calls.some(
+      (call) =>
+        call.path === "/api/shared-mailboxes/mb-1/replies" &&
+        call.method === "POST" &&
+        call.body.text === "Reply for sales",
+    ),
+  ).toBe(true);
   await page.reload();
   await list.getByRole("button", { name: /sales@example.com/ }).click();
   await expect(draft).toHaveValue("");
@@ -1358,10 +1384,24 @@ test("admin approval queue reviews requests from all users", async ({
     calls.find((c) => c.path === "/api/approvals/apr-1" && c.method === "PATCH")
       .body,
   ).toEqual({ status: "approved" });
-  await page.getByLabel("Status filter").selectOption("all");
   await expect(
     page.getByRole("article").filter({ hasText: "Office equipment request" }),
   ).toContainText("approved");
+});
+
+test("admins opening the main approvals link see the approval queue", async ({
+  page,
+}) => {
+  await mockApi(page, { admin: true });
+  await login(page);
+  await page.goto("/approvals");
+  await expect(
+    page.getByRole("heading", { name: "Approval queue" }),
+  ).toBeVisible();
+  await expect(page.getByRole("article")).toHaveCount(2);
+  await expect(
+    page.getByRole("button", { name: "Review request" }).first(),
+  ).toBeVisible();
 });
 
 test("admins can reject a pending approval through the documented PATCH", async ({
@@ -1668,15 +1708,40 @@ test("workspace task create, edit, completion and delete use backend fields", as
   ).toMatchObject({
     title: "Server task",
     dueDate: "2026-11-05",
+    status: "todo",
     completed: false,
   });
-  await page.getByLabel("Complete Server task").click();
-  await expect(page.getByLabel("Complete Server task")).toBeChecked();
+  await page
+    .getByLabel("Status for Server task")
+    .selectOption("in_progress");
   await expect
     .poll(() =>
-      calls.some((c) => c.method === "PATCH" && c.body?.completed === true),
+      calls.some(
+        (c) =>
+          c.method === "PATCH" &&
+          c.body?.status === "in_progress" &&
+          c.body?.completed === false,
+      ),
     )
     .toBe(true);
+  await page.getByRole("button", { name: "In progress" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Server task" }),
+  ).toBeVisible();
+  await page
+    .getByLabel("Status for Server task")
+    .selectOption("completed");
+  await expect
+    .poll(() =>
+      calls.some(
+        (c) =>
+          c.method === "PATCH" &&
+          c.body?.status === "completed" &&
+          c.body?.completed === true,
+      ),
+    )
+    .toBe(true);
+  await page.getByRole("button", { name: "Completed" }).click();
   await page
     .getByRole("button", { name: "Delete Server task", exact: true })
     .click();
@@ -1684,6 +1749,173 @@ test("workspace task create, edit, completion and delete use backend fields", as
   await expect(page.getByRole("heading", { name: "Server task" })).toHaveCount(
     0,
   );
+});
+
+test("workspace contacts persist all fields and company visibility", async ({
+  page,
+}) => {
+  const { calls } = await mockApi(page, { admin: true });
+  await login(page);
+  await page.getByRole("link", { name: "contacts", exact: true }).click();
+  await page.getByRole("button", { name: /New contact/ }).click();
+  const editor = page.getByRole("dialog");
+  await editor.getByLabel("Full name *").fill("Customer Contact");
+  await editor.getByLabel("Email address *").fill("buyer@example.com");
+  await editor.getByLabel("Phone number").fill("+91 99999 00000");
+  await editor.getByLabel("Company").fill("Example Company");
+  await editor.getByRole("textbox", { name: "Notes" }).fill("Important buyer");
+  await editor.getByLabel("Visibility").selectOption("company");
+  await editor.getByRole("button", { name: "Save contact" }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Customer Contact" }),
+  ).toBeVisible();
+  await expect(page.getByText("company", { exact: true })).toBeVisible();
+  expect(
+    calls.find(
+      (call) => call.path === "/api/contacts" && call.method === "POST",
+    ).body,
+  ).toEqual({
+    name: "Customer Contact",
+    email: "buyer@example.com",
+    phone: "+91 99999 00000",
+    company: "Example Company",
+    notes: "Important buyer",
+    scope: "company",
+  });
+
+  await page.getByRole("button", { name: "Personal" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Customer Contact" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Company" }).click();
+  await page.getByRole("button", { name: "Edit Customer Contact" }).click();
+  const editDialog = page.getByRole("dialog");
+  await editDialog
+    .getByRole("textbox", { name: "Notes" })
+    .fill("Updated buyer details");
+  await editDialog.getByRole("button", { name: "Save contact" }).click();
+  await expect(page.getByText("Updated buyer details")).toBeVisible();
+
+  await page
+    .getByRole("button", { name: "Delete Customer Contact" })
+    .click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Customer Contact" }),
+  ).toHaveCount(0);
+});
+
+test("workspace notes persist content, color and pin state", async ({ page }) => {
+  const { calls } = await mockApi(page);
+  await login(page);
+  await page.getByRole("link", { name: "notes", exact: true }).click();
+  await page.getByRole("button", { name: /New note/ }).click();
+  const editor = page.getByRole("dialog");
+  await editor.getByLabel("Title").fill("Release checklist");
+  await editor
+    .getByRole("textbox", { name: "Note", exact: true })
+    .fill("Run tests before deployment");
+  await editor.getByLabel("Note color").fill("#fde68a");
+  await editor.getByLabel("Pin note").check();
+  await editor.getByRole("button", { name: "Save note" }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Release checklist" }),
+  ).toBeVisible();
+  await expect(page.getByText("Pinned", { exact: true })).toBeVisible();
+  expect(
+    calls.find((call) => call.path === "/api/notes" && call.method === "POST")
+      .body,
+  ).toEqual({
+    title: "Release checklist",
+    body: "Run tests before deployment",
+    color: "#fde68a",
+    pinned: true,
+  });
+
+  await page.getByRole("button", { name: "Unpin Release checklist" }).click();
+  await expect
+    .poll(() =>
+      calls.some(
+        (call) =>
+          call.path.startsWith("/api/notes/") &&
+          call.method === "PATCH" &&
+          call.body.pinned === false,
+      ),
+    )
+    .toBe(true);
+  await page
+    .getByRole("button", { name: "Edit Release checklist" })
+    .click();
+  const editDialog = page.getByRole("dialog");
+  await editDialog
+    .getByRole("textbox", { name: "Note", exact: true })
+    .fill("Tests passed and deployed");
+  await editDialog.getByRole("button", { name: "Save note" }).click();
+  await expect(page.getByText("Tests passed and deployed")).toBeVisible();
+
+  await page
+    .getByRole("button", { name: "Delete Release checklist" })
+    .click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Release checklist" }),
+  ).toHaveCount(0);
+});
+
+test("calendar events persist and appear directly on their calendar date", async ({
+  page,
+}) => {
+  const { calls } = await mockApi(page);
+  await login(page);
+  await page.getByRole("link", { name: "calendar", exact: true }).click();
+  await page.getByRole("button", { name: /New event/ }).click();
+  const editor = page.getByRole("dialog");
+  const eventDate = await editor.getByLabel("Date *").inputValue();
+  await editor.getByLabel("Event title *").fill("Company planning day");
+  await editor.getByLabel("Location").fill("Main office");
+  await editor.getByLabel("Description").fill("Plan the next release");
+  await editor.getByLabel("All-day event").check();
+  await expect(editor.getByLabel("Starts at *")).toHaveCount(0);
+  await editor.getByRole("button", { name: "Save event" }).click();
+
+  await expect(
+    page.getByRole("heading", { name: "Company planning day" }),
+  ).toBeVisible();
+  await expect(page.getByText(/All day/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: `${eventDate}, 1 event` }),
+  ).toContainText("Company planning day");
+  const create = calls.find(
+    (call) => call.path === "/api/events" && call.method === "POST",
+  );
+  expect(create.body).toMatchObject({
+    title: "Company planning day",
+    location: "Main office",
+    description: "Plan the next release",
+    allDay: true,
+  });
+  expect(new Date(create.body.startAt).getTime()).toBeLessThan(
+    new Date(create.body.endAt).getTime(),
+  );
+
+  await page
+    .getByRole("button", { name: "Edit Company planning day" })
+    .click();
+  await page.getByLabel("Event title *").fill("Updated planning day");
+  await page.getByRole("button", { name: "Save event" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Updated planning day" }),
+  ).toBeVisible();
+
+  await page
+    .getByRole("button", { name: "Delete Updated planning day" })
+    .click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Updated planning day" }),
+  ).toHaveCount(0);
 });
 
 test("failed workspace save does not close editor or claim success", async ({
@@ -2428,6 +2660,12 @@ test("calendar conversion preserves cross-day times and task payloads clear null
     };
     return {
       event: workspaceBody("events", workspaceModel("events", source)),
+      allDay: workspaceBody("events", {
+        title: "Company holiday",
+        date: "2026-11-05",
+        endDate: "2026-11-05",
+        allDay: true,
+      }),
       task: workspaceBody("tasks", {
         id: "local-only",
         title: "Task",
@@ -2442,9 +2680,14 @@ test("calendar conversion preserves cross-day times and task payloads clear null
   expect(Date.parse(result.event.endAt)).toBe(
     Date.parse("2026-11-06T01:30:00+05:30"),
   );
+  expect(result.allDay.allDay).toBe(true);
+  expect(Date.parse(result.allDay.endAt)).toBeGreaterThan(
+    Date.parse(result.allDay.startAt),
+  );
   expect(result.task).toEqual({
     title: "Task",
     dueDate: null,
+    status: "completed",
     completed: true,
   });
 });

@@ -72,11 +72,16 @@ const localDate = (date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 export function workspaceModel(kind, item) {
   if (kind === "tasks")
-    return {
+    return (() => {
+      const status =
+        item.status || (item.completed ? "completed" : "todo");
+      return {
       ...item,
       due: item.dueDate?.slice(0, 10) || "",
-      done: item.completed,
-    };
+      status,
+      done: status === "completed",
+      };
+    })();
   if (kind === "events") {
     const start = new Date(item.startAt),
       end = new Date(item.endAt);
@@ -100,22 +105,29 @@ export function workspaceBody(kind, item) {
         .map((key) => [key, item[key]]),
     );
   if (kind === "tasks")
-    return {
+    return (() => {
+      const status = item.status || (item.done ? "completed" : "todo");
+      return {
       ...pick(["title", "notes", "priority"]),
       dueDate: item.due || null,
-      completed: !!item.done,
-    };
-  if (kind === "events")
+      status,
+      completed: status === "completed",
+      };
+    })();
+  if (kind === "events") {
+    const startTime = item.allDay ? "00:00:00.000" : item.time;
+    const endTime = item.allDay ? "23:59:59.999" : item.endTime;
     return {
       ...pick(["title", "description", "location", "allDay"]),
-      startAt: new Date(`${item.date}T${item.time}`).toISOString(),
+      startAt: new Date(`${item.date}T${startTime}`).toISOString(),
       endAt: new Date(
-        `${item.endDate || item.date}T${item.endTime}`,
+        `${item.endDate || item.date}T${endTime}`,
       ).toISOString(),
     };
+  }
   return pick(
     kind === "contacts"
-      ? ["name", "email", "phone", "company", "notes"]
+      ? ["name", "email", "phone", "company", "notes", "scope"]
       : ["title", "body", "color", "pinned"],
   );
 }

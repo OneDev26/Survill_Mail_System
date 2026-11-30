@@ -1,6 +1,6 @@
 # Connected workspace tabs
 
-Shared Mailboxes uses a dedicated mailbox/conversation/detail layout and a session-only reply-draft slice. Scheduled and Snoozed use dedicated mail list and preview layouts. Actual shared message history, replies and internal chat still require new backend contracts; see [SHARED_INBOX.md](SHARED_INBOX.md). Company Directory retains the shared record-list component described below.
+Shared Mailboxes uses a dedicated mailbox/conversation/detail layout, real alias message history, and server-sent replies. Scheduled and Snoozed use dedicated mail list and preview layouts. Company Directory retains the shared record-list component described below.
 
 Based on the supplied WORKSPACE_TABS_API_REFERENCE.md. All five resources use the authenticated HTTP client with existing base URL, cookie/bearer handling, session refresh, and serializable thunk errors. There is no frontend sample-data fallback.
 
@@ -33,7 +33,7 @@ Scheduled forms send `to`, `subject`, optional `body`, a UTC `scheduledFor`, and
 
 ## Service limits
 
-The updated message snooze reference documents backend-managed hide and timed return. The separate Snoozed record reference describes PostgreSQL storage for detached records; other supplied references may still use in-memory example data. Real shared-mailbox sending and scheduled-email delivery workers still require backend support. See [SNOOZE_BACKEND_REQUIREMENTS.md](SNOOZE_BACKEND_REQUIREMENTS.md) for the message-linked routes.
+The updated message snooze reference documents backend-managed hide and timed return. Shared-mailbox replies and scheduled-email delivery use the real mail server. See [SNOOZE_BACKEND_REQUIREMENTS.md](SNOOZE_BACKEND_REQUIREMENTS.md) for the message-linked routes.
 
 Shared replies/assignment, scheduled send-now/time editing, approval withdrawal/history, and other undocumented operations are not simulated. Directory writes are visible to admins; the backend must independently enforce authorization on all endpoints. The approval reference documents rejection, so admins can approve or reject; it does not document ownership or role enforcement, which the backend must add for secure access.
 

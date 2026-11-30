@@ -52,4 +52,14 @@ export const sharedMailboxesApi = {
       throw new Error("Choose a conversation setting to update.");
     return request("PATCH", `${basePath}/${encodeURIComponent(id)}`, body);
   },
+
+  reply(id, text) {
+    if (!id) throw new Error("Choose a shared mailbox conversation.");
+    if (!text?.trim()) throw new Error("Write a reply before sending.");
+    return request(
+      "POST",
+      `${basePath}/${encodeURIComponent(id)}/replies`,
+      { text: text.trim() },
+    );
+  },
 };

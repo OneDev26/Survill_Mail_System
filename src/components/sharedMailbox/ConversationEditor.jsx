@@ -49,8 +49,8 @@ export default function ConversationEditor({ record, resource, onClose }) {
           {!record && (
             <>
               <p className="text-sm text-slate-500">
-                Create a conversation record for your team. This does not send
-                an email.
+                Add a contact conversation under a shared address assigned to
+                your account. You can send the first message after saving it.
               </p>
               {[
                 ["mailbox", "Mailbox", "email"],

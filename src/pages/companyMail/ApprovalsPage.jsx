@@ -92,13 +92,14 @@ export default function ApprovalsPage({ admin = false }) {
   const resource = useCompanyMail("approvals", approvalActions);
   const user = useSelector(sessionUser);
   const isAdmin = useSelector(canAdminister);
+  const adminMode = admin || isAdmin;
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState(admin ? "pending" : "all");
+  const [status, setStatus] = useState("all");
   const [creating, setCreating] = useState(false);
   const [reviewId, setReviewId] = useState(null);
   const [detailId, setDetailId] = useState(null);
   const scoped =
-    admin && isAdmin
+    adminMode
       ? resource.items
       : resource.items.filter((item) => belongsToUser(item, user));
   const pendingCount = scoped.filter(
@@ -156,13 +157,13 @@ export default function ApprovalsPage({ admin = false }) {
           <option value="approved">Approved</option>
           <option value="rejected">Rejected</option>
         </select>
-        {!admin && (
+        {!adminMode && (
           <button className="btn-primary" onClick={() => setCreating(true)}>
             New request
           </button>
         )}
       </div>
-      {admin && (
+      {adminMode && (
         <p className="text-sm text-slate-500">
           {pendingCount} pending requests · {scoped.length} loaded
         </p>
@@ -175,7 +176,7 @@ export default function ApprovalsPage({ admin = false }) {
                 <h3 className="font-semibold">
                   {item.title || "Untitled request"}
                 </h3>
-                {admin && (
+                {adminMode && (
                   <p className="text-sm text-slate-500">
                     Requested by{" "}
                     {item.requesterEmail || item.requester || "Unknown user"}
@@ -202,7 +203,7 @@ export default function ApprovalsPage({ admin = false }) {
                 >
                   View details
                 </button>
-                {admin && isAdmin && item.status === "pending" && (
+                {adminMode && item.status === "pending" && (
                   <button
                     className="btn-primary"
                     onClick={() => setReviewId(item.id)}
@@ -217,7 +218,7 @@ export default function ApprovalsPage({ admin = false }) {
       </div>
       {!resource.loading && !resource.error && rows.length === 0 && (
         <p className="card text-sm text-slate-500">
-          {admin
+          {adminMode
             ? "No requests match this view."
             : "You have no requests in this view."}
         </p>
@@ -226,7 +227,7 @@ export default function ApprovalsPage({ admin = false }) {
   );
   return (
     <>
-      {admin ? (
+      {adminMode ? (
         <section className="space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -294,7 +295,7 @@ export default function ApprovalsPage({ admin = false }) {
           </dl>
         </Dialog>
       )}
-      {reviewing && admin && isAdmin && (
+      {reviewing && adminMode && (
         <Dialog
           title="Review approval request"
           onClose={() => !resource.busy && setReviewId(null)}

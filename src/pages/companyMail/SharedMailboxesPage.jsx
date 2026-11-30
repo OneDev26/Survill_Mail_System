@@ -16,6 +16,11 @@ import ReplyComposer from "../../components/sharedMailbox/ReplyComposer";
 import ConversationEditor from "../../components/sharedMailbox/ConversationEditor";
 import "./SharedMailboxesPage.css";
 
+function messageTime(value) {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toLocaleString() : "";
+}
+
 export default function SharedMailboxesPage() {
   const resource = useCompanyMail("shared", sharedActions);
   const [mailbox, setMailbox] = useState("");
@@ -253,21 +258,53 @@ export default function SharedMailboxesPage() {
                 <article className="shared-context">
                   <h3>Conversation context</h3>
                   <p>{selected.note || "No context note provided."}</p>
-                  <span>This is a record note, not an email message.</span>
-                </article>
-                <div className="shared-history-empty">
-                  <span className="shared-history-icon">
-                    <MessageSquare size={24} />
+                  <span>
+                    {selected.messages?.length || 0} messages in this shared
+                    conversation
                   </span>
-                  <h3>Message history isn’t connected yet</h3>
-                  <p>
-                    This mailbox currently provides conversation records. Actual
-                    messages, team chat, and sent replies will appear here once
-                    conversation messaging is connected.
-                  </p>
-                </div>
+                </article>
+                {selected.messages?.length ? (
+                  <div className="space-y-3 p-4">
+                    {selected.messages.map((message) => (
+                      <article
+                        className="rounded-xl border border-slate-200 bg-white p-4"
+                        key={message.id}
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <strong className="text-sm">
+                            {message.from?.displayName ||
+                              message.from?.email ||
+                              "Unknown sender"}
+                          </strong>
+                          <span className="text-xs text-slate-400">
+                            {messageTime(message.sentAt || message.receivedAt)}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {message.subject}
+                        </p>
+                        <p className="mt-3 whitespace-pre-wrap break-words text-sm text-slate-700">
+                          {message.bodyText ||
+                            message.snippet ||
+                            "No message text"}
+                        </p>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="shared-history-empty">
+                    <span className="shared-history-icon">
+                      <MessageSquare size={24} />
+                    </span>
+                    <h3>No messages yet</h3>
+                    <p>
+                      Write the first message below to start this shared
+                      conversation.
+                    </p>
+                  </div>
+                )}
               </div>
-              <ReplyComposer conversation={selected} />
+              <ReplyComposer conversation={selected} resource={resource} />
             </>
           ) : (
             <div className="shared-empty shared-select">

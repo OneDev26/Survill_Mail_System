@@ -4,11 +4,19 @@ import {
   replyDraftChanged,
   replyDraftDiscarded,
 } from "../../redux/slice/sharedMailboxDraftsSlice";
+import { sharedActions } from "../../redux/thunks/sharedMailboxThunks";
 
-export default function ReplyComposer({ conversation }) {
+export default function ReplyComposer({ conversation, resource }) {
   const dispatch = useDispatch();
   const key = JSON.stringify([conversation.mailbox, conversation.id]);
   const text = useSelector((state) => state.sharedMailboxDrafts[key] || "");
+  const canReply = conversation.canReply !== false;
+  async function sendReply() {
+    if (
+      await resource.run(sharedActions.reply({ id: conversation.id, text }))
+    )
+      dispatch(replyDraftDiscarded(key));
+  }
   return (
     <section className="shared-reply" aria-label="Reply composer">
       <div className="shared-reply-heading">
@@ -24,10 +32,16 @@ export default function ReplyComposer({ conversation }) {
           dispatch(replyDraftChanged({ key, text: event.target.value }))
         }
       />
-      <p id="shared-send-unavailable" className="shared-reply-notice">
-        Shared-mailbox sending is not connected yet. This draft stays in this
-        browser session and is cleared on reload or sign-out.
-      </p>
+      {!canReply && (
+        <p id="shared-send-unavailable" className="shared-reply-notice">
+          You have read-only access to this shared mailbox.
+        </p>
+      )}
+      {resource.error && (
+        <p role="alert" className="shared-reply-notice text-red-600">
+          {resource.error}
+        </p>
+      )}
       <div className="shared-reply-actions">
         <span>{text ? "Draft kept for this conversation" : "No draft"}</span>
         <button
@@ -40,11 +54,12 @@ export default function ReplyComposer({ conversation }) {
         </button>
         <button
           className="btn-primary"
-          disabled
-          aria-describedby="shared-send-unavailable"
+          disabled={!text.trim() || !canReply || resource.busy}
+          aria-describedby={!canReply ? "shared-send-unavailable" : undefined}
+          onClick={sendReply}
         >
           <Send size={15} />
-          Send reply
+          {resource.busy ? "Sendingâ€¦" : "Send reply"}
         </button>
       </div>
     </section>

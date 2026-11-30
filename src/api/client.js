@@ -1,8 +1,12 @@
 import axios from "axios";
+
+const configuredBaseURL = import.meta.env.VITE_API_BASE_URL?.trim();
+const defaultBaseURL = import.meta.env.DEV
+  ? "http://localhost:4000"
+  : window.location.origin;
+
 export const apiClient = axios.create({
-  baseURL: (
-    import.meta.env.VITE_API_BASE_URL || "https://mail-backend.ngrok.app"
-  ).replace(/\/$/, ""),
+  baseURL: (configuredBaseURL || defaultBaseURL).replace(/\/$/, ""),
   timeout: 20000,
   withCredentials: true,
   headers: { Accept: "application/json" },

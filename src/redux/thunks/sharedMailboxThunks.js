@@ -11,4 +11,7 @@ export const sharedActions = {
   update: createApiThunk("shared/update", ({ id, body }) =>
     sharedMailboxesApi.update(id, body),
   ),
+  reply: createApiThunk("shared/reply", ({ id, text }) =>
+    sharedMailboxesApi.reply(id, text),
+  ),
 };

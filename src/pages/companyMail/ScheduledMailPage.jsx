@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useDispatch } from "react-redux";
 import {
   CalendarClock,
   ChevronLeft,
@@ -175,6 +176,7 @@ function ScheduleForm({ resource, onClose }) {
 }
 
 export default function ScheduledMailPage() {
+  const dispatch = useDispatch();
   const resource = useCompanyMail("scheduled", scheduledActions);
   const [view, setView] = useState("scheduled");
   const [query, setQuery] = useState("");
@@ -205,6 +207,22 @@ export default function ScheduledMailPage() {
   const cancelling = resource.items.find((item) => item.id === cancellingId);
   const deleting = resource.items.find((item) => item.id === deletingId);
   const locked = resource.busy || resource.stale || resource.readFailed;
+
+  useEffect(() => {
+    let request;
+    const refreshDueStatus = () => {
+      if (document.visibilityState !== "visible") return;
+      request?.abort();
+      request = dispatch(scheduledActions.fetch());
+    };
+    const timer = window.setInterval(refreshDueStatus, 10_000);
+    document.addEventListener("visibilitychange", refreshDueStatus);
+    return () => {
+      request?.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshDueStatus);
+    };
+  }, [dispatch]);
 
   return (
     <section
@@ -336,6 +354,11 @@ export default function ScheduledMailPage() {
                             : "Originally set for "}
                           {sendTime(item.scheduledFor)}
                         </p>
+                        {item.error && (
+                          <p className="mt-1 truncate text-[11px] text-red-600">
+                            Send failed; retrying automatically: {item.error}
+                          </p>
+                        )}
                       </div>
                     </div>
                   </button>
@@ -403,6 +426,11 @@ export default function ScheduledMailPage() {
                     </p>
                   </div>
                 </div>
+                {selected.error && (
+                  <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                    Send failed and will retry automatically: {selected.error}
+                  </p>
+                )}
                 <div className="mt-6 flex flex-wrap gap-2">
                   {selected.status === "scheduled" && (
                     <button
